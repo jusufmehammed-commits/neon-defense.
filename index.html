@@ -1,0 +1,613 @@
+
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<link rel="manifest" href="manifest.json">
+
+<meta name="theme-color" content="#060b16">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<meta name="apple-mobile-web-app-title" content="NEON DEFENSE">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON DEFENSE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#060b16;color:#eaf4ff;font-family:Arial,sans-serif}
+#app{max-width:1400px;margin:auto;padding:18px}
+header{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+h1{margin:0;color:#54f7ff;letter-spacing:4px;font-size:26px}
+.sub{color:#8299b8;font-size:12px;margin-top:5px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:#101d32;border:1px solid #1b3655;padding:10px 17px;border-radius:9px;min-width:90px}
+.stat small{display:block;color:#8299b8;font-size:10px}
+.stat strong{font-size:20px;color:#54f7ff}
+#layout{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:15px;margin-top:18px}
+#gamebox{position:relative;min-width:0;background:#081322;border:1px solid #1c3b59;border-radius:12px;overflow:hidden}
+canvas{display:block;width:100%;cursor:crosshair}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#030914d9;text-align:center;padding:20px}
+#overlay.hidden{display:none}
+.modal{max-width:440px}
+.modal h2{font-size:34px;color:#54f7ff;letter-spacing:3px;margin:0 0 12px}
+.modal p{color:#9bb0ca;line-height:1.6}
+button{background:#12334b;color:#dffaff;border:1px solid #28617d;border-radius:7px;padding:12px;cursor:pointer;font-weight:bold}
+button:hover{background:#1c526b}
+button:disabled{opacity:.35;cursor:not-allowed}
+.primary{background:#087e91;border-color:#32e7f5;color:white}
+#panel{background:#0c1728;border:1px solid #1b3655;border-radius:12px;padding:15px;display:flex;flex-direction:column;gap:12px}
+h3{margin:0;color:#54f7ff;font-size:14px;letter-spacing:1px}
+#towerList{display:grid;gap:8px}
+.towerbtn{text-align:left;padding:11px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.towerbtn.selected{border-color:#54f7ff;background:#123747}
+.towerbtn small{display:block;color:#8ca5c3;margin-top:4px;font-size:11px}
+.price{color:#ffd66b;white-space:nowrap}
+#selectedInfo{background:#081322;border:1px solid #1b3655;border-radius:8px;padding:12px;font-size:12px;color:#9bb0ca;line-height:1.7;min-height:70px}
+#selectedInfo strong{color:#eaf4ff}
+.actions{display:grid;gap:8px}
+#message{color:#ffd66b;font-size:12px;min-height:18px}
+#help{color:#7189a6;font-size:11px;line-height:1.6}
+@media(max-width:800px){
+#layout{grid-template-columns:1fr}
+#panel{display:grid;grid-template-columns:1fr 1fr}
+#panel h3,#towerList,#selectedInfo,#help,#message{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<div>
+<h1>NEON DEFENSE</h1>
+<div class="sub">AUTONOMOUS DEFENSE SYSTEM // SECTOR 07</div>
+</div>
+<div class="stats">
+<div class="stat"><small>ENERGI</small><strong id="money">350</strong></div>
+<div class="stat"><small>BASE</small><strong id="lives">20</strong></div>
+<div class="stat"><small>BØLGE</small><strong id="wave">0</strong></div>
+</div>
+</header>
+
+<div id="layout">
+<div id="gamebox">
+<canvas id="game" width="900" height="650"></canvas>
+<div id="overlay">
+<div class="modal">
+<h2>NEON DEFENSE</h2>
+<p>Fiendtlige roboter nærmer seg energibasen. Bygg forsvarstårn, samle energi og overlev så mange bølger som mulig.</p>
+<p>Velg et tårn og klikk på en ledig byggeplass.</p>
+<button class="primary" id="start">START FORSVARET</button>
+</div>
+</div>
+</div>
+
+<aside id="panel">
+<h3>VELG FORSVARSTÅRN</h3>
+<div id="towerList">
+<button class="towerbtn selected" data-type="laser">
+<span>🔵 LASERKANON<small>Raskt angrep · Kort rekkevidde</small></span>
+<span class="price">100</span>
+</button>
+<button class="towerbtn" data-type="rocket">
+<span>🚀 RAKETTÅRN<small>Eksplosjon · Høy skade</small></span>
+<span class="price">180</span>
+</button>
+<button class="towerbtn" data-type="electric">
+<span>⚡ ELEKTRISK<small>Angriper flere fiender</small></span>
+<span class="price">220</span>
+</button>
+</div>
+
+<h3>VALGT ENHET</h3>
+<div id="selectedInfo">Velg et tårn for å bygge, eller klikk på et eksisterende tårn for å oppgradere det.</div>
+
+<div class="actions">
+<button id="upgrade" disabled>OPPGRADER TÅRN</button>
+<button id="sell" disabled>SELG TÅRN</button>
+<button id="waveBtn" class="primary">START NESTE BØLGE</button>
+</div>
+<div id="message"></div>
+<div id="help">Kontroller: Klikk for å bygge eller velge tårn. Tårn angriper automatisk. Du får energi for hver fiende du beseirer.</div>
+</aside>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+const moneyEl=document.getElementById("money");
+const livesEl=document.getElementById("lives");
+const waveEl=document.getElementById("wave");
+const info=document.getElementById("selectedInfo");
+const upgradeBtn=document.getElementById("upgrade");
+const sellBtn=document.getElementById("sell");
+const waveBtn=document.getElementById("waveBtn");
+const message=document.getElementById("message");
+const overlay=document.getElementById("overlay");
+
+let money=350,lives=20,wave=0,running=false,gameOver=false;
+let selectedType="laser",selectedTower=null;
+let towers=[],enemies=[],bullets=[],particles=[];
+let spawnLeft=0,spawnTimer=0,waveActive=false;
+let last=0,clock=0;
+
+const types={
+ laser:{name:"Laserkanon",cost:100,range:150,damage:18,rate:.55,color:"#50eaff",speed:520},
+ rocket:{name:"Rakettårn",cost:180,range:185,damage:65,rate:1.45,color:"#ffad42",speed:280},
+ electric:{name:"Elektrisk tårn",cost:220,range:135,damage:12,rate:.85,color:"#c58bff",speed:700}
+};
+
+const path=[
+{x:-30,y:130},{x:190,y:130},{x:190,y:330},
+{x:440,y:330},{x:440,y:150},{x:690,y:150},
+{x:690,y:470},{x:870,y:470}
+];
+
+const spots=[
+[100,75],[290,75],[380,75],[550,75],[780,75],
+[90,240],[290,240],[380,240],[550,240],[780,240],
+[100,390],[290,390],[550,390],[790,390],
+[100,550],[290,550],[450,550],[590,550],[790,550]
+];
+
+function screenPos(p){return {x:p.x,y:p.y};}
+
+function drawGrid(){
+ctx.fillStyle="#091626";
+ctx.fillRect(0,0,900,650);
+
+for(let x=0;x<900;x+=40){
+ctx.strokeStyle="rgba(55,125,165,.10)";
+ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,650);ctx.stroke();
+}
+for(let y=0;y<650;y+=40){
+ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(900,y);ctx.stroke();
+}
+
+for(let i=0;i<90;i++){
+let x=(i*137)%900,y=(i*83)%650;
+ctx.fillStyle="rgba(75,180,220,.12)";
+ctx.fillRect(x,y,2,2);
+}
+}
+
+function drawPath(){
+ctx.lineCap="round";
+ctx.lineJoin="round";
+
+ctx.strokeStyle="#102c40";
+ctx.lineWidth=76;
+ctx.beginPath();
+path.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+ctx.stroke();
+
+ctx.strokeStyle="#1b4357";
+ctx.lineWidth=64;
+ctx.stroke();
+
+ctx.setLineDash([12,15]);
+ctx.strokeStyle="#37667a";
+ctx.lineWidth=2;
+ctx.beginPath();
+path.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+ctx.stroke();
+ctx.setLineDash([]);
+
+path.forEach(p=>{
+ctx.fillStyle="#2d6077";
+ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();
+});
+
+ctx.fillStyle="#142d43";
+ctx.fillRect(820,425,75,90);
+ctx.strokeStyle="#43f4ff";
+ctx.lineWidth=3;
+ctx.strokeRect(820,425,75,90);
+ctx.fillStyle="#54f7ff";
+ctx.font="bold 13px Arial";
+ctx.textAlign="center";
+ctx.fillText("CORE",857,465);
+ctx.fillStyle="#8bb4cc";
+ctx.font="10px Arial";
+ctx.fillText("BASE",857,482);
+}
+
+function drawSpot(x,y){
+ctx.fillStyle="rgba(40,115,145,.20)";
+ctx.beginPath();ctx.ellipse(x,y+7,25,11,0,0,Math.PI*2);ctx.fill();
+ctx.strokeStyle="rgba(65,220,245,.28)";
+ctx.beginPath();ctx.ellipse(x,y+7,25,11,0,0,Math.PI*2);ctx.stroke();
+}
+
+function drawTower(t){
+let type=types[t.type];
+let x=t.x,y=t.y;
+ctx.save();
+
+ctx.fillStyle="#030912";
+ctx.beginPath();ctx.ellipse(x,y+14,25,12,0,0,Math.PI*2);ctx.fill();
+
+ctx.fillStyle="#183c54";
+ctx.beginPath();ctx.moveTo(x-24,y+5);ctx.lineTo(x-15,y-13);
+ctx.lineTo(x+15,y-13);ctx.lineTo(x+24,y+5);
+ctx.lineTo(x+14,y+17);ctx.lineTo(x-14,y+17);ctx.closePath();ctx.fill();
+
+ctx.strokeStyle=type.color;
+ctx.lineWidth=2;
+ctx.stroke();
+
+ctx.fillStyle="#10273b";
+ctx.beginPath();ctx.arc(x,y-5,15,0,Math.PI*2);ctx.fill();
+ctx.strokeStyle=type.color;
+ctx.stroke();
+
+let angle=t.angle||0;
+ctx.translate(x,y-5);
+ctx.rotate(angle);
+
+ctx.fillStyle=type.color;
+ctx.shadowColor=type.color;
+ctx.shadowBlur=12;
+
+if(t.type==="laser"){
+ctx.fillRect(-4,-19,25,8);
+ctx.fillRect(-4,-8,25,8);
+}else if(t.type==="rocket"){
+ctx.fillRect(-5,-5,28,12);
+ctx.fillRect(10,-9,12,20);
+}else{
+ctx.fillRect(-5,-23,10,46);
+ctx.fillRect(-22,-5,44,10);
+}
+
+ctx.shadowBlur=0;
+ctx.restore();
+
+if(selectedTower===t){
+ctx.strokeStyle="#ffffff";
+ctx.setLineDash([5,5]);
+ctx.beginPath();ctx.arc(x,y,type.range,0,Math.PI*2);ctx.stroke();
+ctx.setLineDash([]);
+}
+}
+
+function drawEnemy(e){
+ctx.save();
+ctx.translate(e.x,e.y);
+
+ctx.fillStyle="#030912";
+ctx.beginPath();ctx.ellipse(0,12,17,8,0,0,Math.PI*2);ctx.fill();
+
+ctx.fillStyle=e.color;
+ctx.strokeStyle="#ffb0b0";
+ctx.lineWidth=1.5;
+ctx.beginPath();
+ctx.moveTo(-13,-4);ctx.lineTo(-8,-15);
+ctx.lineTo(8,-15);ctx.lineTo(13,-4);
+ctx.lineTo(10,9);ctx.lineTo(-10,9);ctx.closePath();
+ctx.fill();ctx.stroke();
+
+ctx.fillStyle="#fff";
+ctx.fillRect(-7,-9,4,3);
+ctx.fillRect(4,-9,4,3);
+
+ctx.fillStyle="#301b2c";
+ctx.fillRect(-16,-24,32,4);
+ctx.fillStyle="#ff536f";
+ctx.fillRect(-16,-24,32*(e.hp/e.maxHp),4);
+
+ctx.restore();
+}
+
+function drawBullet(b){
+ctx.strokeStyle=b.color;
+ctx.lineWidth=b.type==="rocket"?4:2;
+ctx.shadowColor=b.color;
+ctx.shadowBlur=12;
+ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.tx,b.ty);ctx.stroke();
+ctx.shadowBlur=0;
+}
+
+function draw(){
+drawGrid();
+drawPath();
+
+spots.forEach(([x,y])=>{
+if(!towers.some(t=>t.x===x&&t.y===y))drawSpot(x,y);
+});
+
+towers.forEach(drawTower);
+enemies.forEach(drawEnemy);
+bullets.forEach(drawBullet);
+
+particles.forEach(p=>{
+ctx.globalAlpha=Math.max(0,p.life);
+ctx.fillStyle=p.color;
+ctx.fillRect(p.x,p.y,3,3);
+ctx.globalAlpha=1;
+});
+
+ctx.fillStyle="#54f7ff";
+ctx.font="bold 12px Arial";
+ctx.fillText("ENEMY ENTRY",25,105);
+
+ctx.fillStyle="#ff536f";
+ctx.fillText("ENERGY CORE",790,410);
+}
+
+function distance(a,b){
+return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+function createEnemy(){
+let hp=55+wave*18;
+enemies.push({
+x:path[0].x,y:path[0].y,
+segment:0,progress:0,
+speed:48+Math.min(wave*2,50),
+hp,maxHp:hp,
+reward:18+wave,
+color:wave%5===0?"#ff8b3d":"#ff536f",
+radius:13
+});
+}
+
+function startWave(){
+if(waveActive||gameOver)return;
+wave++;
+waveEl.textContent=wave;
+spawnLeft=7+wave*2;
+spawnTimer=0;
+waveActive=true;
+waveBtn.disabled=true;
+message.textContent="Bølge "+wave+" er på vei!";
+}
+
+function damageEnemy(e,damage){
+e.hp-=damage;
+if(e.hp<=0){
+money+=e.reward;
+for(let i=0;i<8;i++){
+particles.push({x:e.x,y:e.y,life:.5,color:e.color,
+vx:(Math.random()-.5)*90,vy:(Math.random()-.5)*90});
+}
+return true;
+}
+return false;
+}
+
+function update(dt){
+if(!running||gameOver)return;
+clock+=dt;
+
+if(waveActive){
+spawnTimer-=dt;
+if(spawnLeft>0&&spawnTimer<=0){
+createEnemy();
+spawnLeft--;
+spawnTimer=.8;
+}
+if(spawnLeft===0&&enemies.length===0){
+waveActive=false;
+waveBtn.disabled=false;
+money+=40+wave*5;
+message.textContent="Bølge fullført! Bonusenergi mottatt.";
+}
+}
+
+enemies.forEach(e=>{
+let target=path[e.segment+1];
+if(!target)return;
+let dx=target.x-e.x,dy=target.y-e.y;
+let d=Math.hypot(dx,dy);
+let step=e.speed*dt;
+
+if(d<=step){
+e.x=target.x;e.y=target.y;e.segment++;
+if(e.segment>=path.length-1){
+e.hp=0;
+lives--;
+}
+}else{
+e.x+=dx/d*step;
+e.y+=dy/d*step;
+}
+});
+
+enemies=enemies.filter(e=>e.hp>0);
+
+towers.forEach(t=>{
+let type=types[t.type];
+t.cooldown-=dt;
+
+let target=null,best=Infinity;
+enemies.forEach(e=>{
+let d=distance(t,e);
+if(d<=type.range&&d<best){best=d;target=e;}
+});
+
+if(target){
+t.angle=Math.atan2(target.y-t.y,target.x-t.x);
+if(t.cooldown<=0){
+bullets.push({
+x:t.x,y:t.y-5,
+tx:target.x,ty:target.y,
+target,damage:type.damage*(1+t.level*.3),
+speed:type.speed,
+color:type.color,
+type:t.type
+});
+t.cooldown=type.rate;
+}
+}
+});
+
+bullets.forEach(b=>{
+if(!enemies.includes(b.target))return;
+let dx=b.target.x-b.x,dy=b.target.y-b.y;
+let d=Math.hypot(dx,dy);
+let step=b.speed*dt;
+
+if(d<=step){
+if(b.type==="rocket"){
+enemies.forEach(e=>{
+if(distance(e,b.target)<65){
+damageEnemy(e,b.damage);
+}
+});
+}else{
+damageEnemy(b.target,b.damage);
+}
+b.dead=true;
+}else{
+b.x+=dx/d*step;
+b.y+=dy/d*step;
+}
+});
+
+bullets=bullets.filter(b=>!b.dead&&enemies.includes(b.target));
+
+particles.forEach(p=>{
+p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
+});
+particles=particles.filter(p=>p.life>0);
+
+if(lives<=0){
+lives=0;
+gameOver=true;
+overlay.classList.remove("hidden");
+overlay.querySelector("h2").textContent="BASE DESTROYED";
+overlay.querySelector("p").textContent="Du overlevde "+wave+" bølger. Prøv igjen og bygg et sterkere forsvar.";
+document.getElementById("start").textContent="SPILL IGJEN";
+}
+}
+
+function refresh(){
+moneyEl.textContent=money;
+livesEl.textContent=lives;
+upgradeBtn.disabled=!selectedTower||money<upgradeCost();
+sellBtn.disabled=!selectedTower;
+
+if(selectedTower){
+let t=selectedTower,type=types[t.type];
+info.innerHTML="<strong>"+type.name+"</strong><br>"+
+"Skade: "+Math.round(type.damage*(1+t.level*.3))+"<br>"+
+"Rekkevidde: "+type.range+"<br>"+
+"Nivå: "+(t.level+1);
+}else{
+info.textContent="Velg et tårn for å bygge, eller klikk på et eksisterende tårn for å oppgradere det.";
+}
+}
+
+function upgradeCost(){
+return selectedTower?Math.floor(types[selectedTower.type].cost*(.65+selectedTower.level*.6)):0;
+}
+
+function placeTower(x,y){
+let spot=spots.find(([sx,sy])=>Math.hypot(sx-x,sy-y)<28);
+if(!spot)return;
+
+let [sx,sy]=spot;
+let existing=towers.find(t=>t.x===sx&&t.y===sy);
+
+if(existing){
+selectedTower=existing;
+refresh();
+return;
+}
+
+let cost=types[selectedType].cost;
+if(money<cost){
+message.textContent="Ikke nok energi!";
+return;
+}
+
+money-=cost;
+let t={x:sx,y:sy,type:selectedType,level:0,cooldown:0,angle:0};
+towers.push(t);
+selectedTower=t;
+message.textContent=types[selectedType].name+" bygget.";
+refresh();
+}
+
+canvas.addEventListener("click",e=>{
+if(!running||gameOver)return;
+let rect=canvas.getBoundingClientRect();
+let x=(e.clientX-rect.left)*canvas.width/rect.width;
+let y=(e.clientY-rect.top)*canvas.height/rect.height;
+
+let tower=towers.find(t=>distance(t,{x,y})<28);
+if(tower){
+selectedTower=tower;
+refresh();
+return;
+}
+placeTower(x,y);
+});
+
+document.querySelectorAll(".towerbtn").forEach(btn=>{
+btn.addEventListener("click",()=>{
+selectedType=btn.dataset.type;
+document.querySelectorAll(".towerbtn").forEach(b=>b.classList.remove("selected"));
+btn.classList.add("selected");
+selectedTower=null;
+refresh();
+});
+});
+
+upgradeBtn.addEventListener("click",()=>{
+if(!selectedTower)return;
+let cost=upgradeCost();
+if(money<cost)return;
+money-=cost;
+selectedTower.level++;
+message.textContent="Tårnet er oppgradert!";
+refresh();
+});
+
+sellBtn.addEventListener("click",()=>{
+if(!selectedTower)return;
+money+=Math.floor(types[selectedTower.type].cost*.6);
+towers=towers.filter(t=>t!==selectedTower);
+selectedTower=null;
+message.textContent="Tårnet er solgt.";
+refresh();
+});
+
+waveBtn.addEventListener("click",startWave);
+
+document.getElementById("start").addEventListener("click",()=>{
+money=350;lives=20;wave=0;
+towers=[];enemies=[];bullets=[];particles=[];
+selectedTower=null;waveActive=false;
+gameOver=false;running=true;
+waveEl.textContent=0;
+waveBtn.disabled=false;
+overlay.classList.add("hidden");
+message.textContent="Bygg tårn og start første bølge.";
+refresh();
+});
+
+function loop(timestamp){
+let dt=Math.min((timestamp-last)/1000,.04);
+last=timestamp;
+update(dt);
+draw();
+refresh();
+requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js");
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "NEON DEFENSE",
+  "short_name": "NEON DEFENSE",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#060b16",
+  "theme_color": "#060b16",
+  "orientation": "landscape"
+}
